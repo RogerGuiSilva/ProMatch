@@ -434,8 +434,7 @@ def formulario_perfil_aluno(perfil: dict):
 
 
 def cartao_vaga_aluno(vaga: dict):
-    with st.container():
-        st.markdown('<div class="card">', unsafe_allow_html=True)
+    with st.container(border=True):
         col1, col2 = st.columns([4, 1])
         with col1:
             st.markdown(f"### {vaga['titulo']}")
@@ -492,7 +491,6 @@ def cartao_vaga_aluno(vaga: dict):
                         st.rerun()
                     else:
                         st.error(r.json().get("detail", "Não foi possível se candidatar."))
-        st.markdown("</div>", unsafe_allow_html=True)
 
 
 def aba_vagas_disponiveis():
@@ -566,8 +564,7 @@ def aba_favoritos():
         return
 
     for f in favoritos:
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
+        with st.container(border=True):
             col1, col2 = st.columns([4, 1])
             with col1:
                 st.markdown(f"### {f['titulo']}")
@@ -580,7 +577,6 @@ def aba_favoritos():
                 if st.button("Remover", key=f"remover_fav_{f['job_id']}", use_container_width=True):
                     api_delete(f"/favoritos/{f['job_id']}")
                     st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
 
 
 def aba_minhas_candidaturas():
@@ -602,8 +598,7 @@ def aba_minhas_candidaturas():
 
     pagina_candidaturas = fatia_pagina(candidaturas, "pagina_minhas_candidaturas")
     for c in pagina_candidaturas:
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
+        with st.container(border=True):
             col1, col2 = st.columns([4, 1])
             with col1:
                 st.markdown(f"### {c['titulo_vaga']}")
@@ -645,7 +640,6 @@ def aba_minhas_candidaturas():
                 if st.button("Desistir da candidatura", key=f"desistir_{c['job_id']}"):
                     st.session_state[confirmar_key] = True
                     st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
 
     controles_paginacao("pagina_minhas_candidaturas")
 
@@ -758,8 +752,7 @@ def aba_minhas_vagas():
 
     pagina_vagas = fatia_pagina(vagas, "pagina_minhas_vagas")
     for vaga in pagina_vagas:
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
+        with st.container(border=True):
             col1, col2 = st.columns([4, 1])
             with col1:
                 st.markdown(f"### {vaga['titulo']}")
@@ -815,8 +808,6 @@ def aba_minhas_vagas():
                         st.session_state[f"confirmar_exclusao_{vaga['id']}"] = False
                         st.rerun()
 
-            st.markdown("</div>", unsafe_allow_html=True)
-
     controles_paginacao("pagina_minhas_vagas")
 
 
@@ -857,8 +848,7 @@ def aba_ranking():
     pagina_ranking = fatia_pagina(ranking, f"pagina_ranking_{job_id}")
     indice_base = st.session_state.get(f"pagina_ranking_{job_id}", 0) * ITENS_POR_PAGINA
     for i, cand in enumerate(pagina_ranking):
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
+        with st.container(border=True):
             col1, col2, col3 = st.columns([3, 1, 1])
             with col1:
                 st.markdown(f"### {indice_base + i + 1}º - {cand['nome']}")
@@ -887,7 +877,6 @@ def aba_ranking():
                     )
                 else:
                     st.success("Possui todas as competências exigidas!")
-            st.markdown("</div>", unsafe_allow_html=True)
 
     controles_paginacao(f"pagina_ranking_{job_id}")
 
@@ -925,8 +914,7 @@ def aba_candidatos():
 
     pagina_candidaturas = fatia_pagina(candidaturas, "pagina_candidatos_empresa")
     for c in pagina_candidaturas:
-        with st.container():
-            st.markdown('<div class="card">', unsafe_allow_html=True)
+        with st.container(border=True):
             col1, col2 = st.columns([3, 1])
             with col1:
                 st.markdown(f"### {c['nome_aluno']}")
@@ -950,7 +938,6 @@ def aba_candidatos():
                         st.rerun()
                     else:
                         st.error("Não foi possível atualizar o status.")
-            st.markdown("</div>", unsafe_allow_html=True)
 
     controles_paginacao("pagina_candidatos_empresa")
 

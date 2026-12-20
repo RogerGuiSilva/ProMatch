@@ -1,0 +1,135 @@
+# ProMatch
+
+Plataforma full-stack que conecta as competências de pessoas formadas em programas de qualificação profissional a vagas de emprego, usando **matching semântico com IA** (Claude) e um **fallback determinístico** para que o sistema nunca dependa 100% da IA.
+
+Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fixos e evoluiu para uma aplicação real: API própria, banco de dados, autenticação e dois perfis de usuário (aluno e empresa).
+
+## Telas
+
+**Ranking de candidatos (empresa)**
+
+![Ranking de candidatos](docs/img/ranking.png)
+
+**Dashboard do aluno**
+
+![Dashboard do aluno](docs/img/dashboard-aluno.png)
+
+**API (Swagger)**
+
+![Documentação da API](docs/img/swagger.png)
+
+## Stack
+
+| Camada | Tecnologias |
+|---|---|
+| API | Python, FastAPI, SQLAlchemy 2, Pydantic v2 |
+| Banco | SQLite (padrão) ou PostgreSQL, só trocando `DATABASE_URL` |
+| Autenticação | JWT (python-jose), senhas com bcrypt, redefinição de senha por token |
+| IA | Anthropic API (Claude) para matching semântico |
+| Fallback | rapidfuzz (similaridade textual, sem custo e sem rede) |
+| Interface | Streamlit consumindo a API via `requests` |
+
+## Decisões de projeto
+
+- **IA com fallback.** Se a chave da Anthropic não estiver configurada, ou se a chamada falhar (rede, cota), o matching cai automaticamente para comparação por similaridade. O app nunca quebra por causa da IA.
+- **Cache por par (vaga, aluno).** O score só é recalculado quando as competências mudam ou quando a empresa pede "Recalcular com IA", evitando chamadas repetidas e custo desnecessário.
+- **Normalização de competências no modo fuzzy.** "C", "Linguagem C" e "C programming language" contam como a mesma coisa: palavras genéricas ("linguagem", "avançado", "curso") são removidas e o núcleo da competência é comparado.
+- **Dois perfis com regras próprias.** Empresa publica e gerencia vagas e candidatos; aluno busca, favorita e acompanha candidaturas. O contato do aluno só aparece para a empresa quando a candidatura é marcada como "Aprovado".
+
+## Como o matching funciona
+
+1. Com `ANTHROPIC_API_KEY` configurada, cada comparação aluno x vaga é enviada ao Claude, que entende equivalências (ex.: "Excel Avançado" ≈ "Domínio de planilhas eletrônicas") e devolve um score de 0 a 100, as competências em comum, as que faltam e uma justificativa curta.
+2. Sem a chave, ou se a chamada falhar, o sistema usa similaridade textual com `rapidfuzz`. Esse modo reconhece variações de escrita, mas sinônimos sem palavras em comum só são pegos no modo IA.
+3. Os resultados ficam em cache e alimentam o ranking de candidatos de cada vaga.
+
+## Funcionalidades
+
+**Aluno**
+- Perfil editável (curso, competências, disponibilidade e modalidade preferida)
+- Busca de vagas por cargo, cidade, competência, modalidade e tipo de contratação, ordenada por compatibilidade ou data
+- Candidatura (sem duplicar), favoritos, acompanhamento de status e linha do tempo da candidatura
+- Dashboard pessoal
+
+**Empresa**
+- Publicação, edição, ativação/desativação e exclusão de vagas
+- Ranking de candidatos por vaga, com competências em comum e faltantes
+- Gestão de candidaturas (Pendente, Em análise, Aprovado, Recusado) com busca e filtros
+- Dashboard com vagas e candidatos por status
+
+**Geral**
+- Cadastro, login e redefinição de senha
+- Listas paginadas
+- Documentação interativa da API (Swagger) em `/docs`
+
+## Estrutura
+
+```
+.
+├── backend/              FastAPI + SQLAlchemy
+│   ├── app/
+│   │   ├── main.py           ponto de entrada
+│   │   ├── models.py         tabelas
+│   │   ├── schemas.py        validação (Pydantic)
+│   │   ├── auth.py           bcrypt + JWT
+│   │   ├── ai_matching.py    matching com Claude + fallback fuzzy
+│   │   └── routers/          auth, students, companies, jobs, matching,
+│   │                         candidaturas, favoritos, dashboard
+│   └── seed_vagas_tech.py    popula vagas de demonstração
+└── frontend/             Streamlit
+    └── app.py
+```
+
+## Como rodar localmente
+
+Use ambientes virtuais separados para backend e frontend, porque as dependências podem conflitar.
+
+**1. Backend**
+
+```bash
+cd backend
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"   # copie o resultado
+# cole o valor em SECRET_KEY no arquivo .env (obrigatório)
+uvicorn app.main:app --reload
+```
+
+A API não sobe sem uma `SECRET_KEY` válida (mínimo de 32 caracteres), para que os tokens JWT nunca sejam assinados com uma chave pública.
+
+A API sobe em `http://localhost:8000` (Swagger em `/docs`).
+
+**2. Frontend** (em outro terminal)
+
+```bash
+cd frontend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Abre em `http://localhost:8501`.
+
+**3. Matching por IA (opcional)**
+
+No `backend/.env`, defina `ANTHROPIC_API_KEY`. Sem ela, o sistema funciona no modo fuzzy.
+
+**4. Dados de demonstração (opcional)**
+
+Com o backend já executado uma vez:
+
+```bash
+cd backend
+python seed_vagas_tech.py
+```
+
+Cria uma empresa de demonstração e publica 10 vagas de tecnologia. O script é idempotente: rodar de novo não duplica nada.
+
+## Próximos passos
+
+- Deploy: backend no Render ou Railway, frontend no Streamlit Community Cloud
+- PostgreSQL em produção
+- Autocomplete de competências no frontend
+- Notificação ao aluno quando surgir vaga com alta compatibilidade
+- Restringir o CORS (hoje aberto, adequado só para demonstração)
+- Testes automatizados e CI
