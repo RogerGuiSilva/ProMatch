@@ -24,6 +24,7 @@ def _inputs_hash(competencias_aluno: list[str], competencias_vaga: list[str]) ->
             "modo": _modo_efetivo(),
             "modelo": settings.anthropic_model,
             "prompt_version": ai_matching.PROMPT_VERSION,
+            "fuzzy_algo_version": ai_matching.FUZZY_ALGO_VERSION,
         },
         ensure_ascii=False,
         sort_keys=True,
