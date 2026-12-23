@@ -4,17 +4,29 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app import models, schemas, auth
+from app import ai_matching, models, schemas, auth
+from app.config import settings
 from app.database import get_db
-from app.ai_matching import calcular_matching
 from app.routers.students import _str_para_lista
 
 router = APIRouter(prefix="/matching", tags=["matching"])
 
 
+def _modo_efetivo() -> str:
+    return "ia" if settings.anthropic_api_key else "fuzzy"
+
+
 def _inputs_hash(competencias_aluno: list[str], competencias_vaga: list[str]) -> str:
     payload = json.dumps(
-        [sorted(competencias_aluno), sorted(competencias_vaga)], ensure_ascii=False
+        {
+            "aluno": sorted(competencias_aluno),
+            "vaga": sorted(competencias_vaga),
+            "modo": _modo_efetivo(),
+            "modelo": settings.anthropic_model,
+            "prompt_version": ai_matching.PROMPT_VERSION,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
@@ -25,10 +37,18 @@ def _obter_ou_calcular(
     competencias_vaga = [js.skill.nome for js in job.required_skills]
     competencias_aluno = [s.skill.nome for s in aluno.skills]
     chave = _inputs_hash(competencias_aluno, competencias_vaga)
+    ia_ativa = bool(settings.anthropic_api_key)
 
     cache = db.query(models.MatchCache).filter_by(job_id=job.id, student_id=aluno.id).first()
 
-    if cache and cache.inputs_hash == chave and not force_refresh:
+    # Recalcula uma vez se IA estiver configurada e o cache atual for fuzzy.
+    cache_valido = (
+        cache is not None
+        and cache.inputs_hash == chave
+        and not force_refresh
+        and not (ia_ativa and cache.method == "fuzzy")
+    )
+    if cache_valido:
         detalhes = json.loads(cache.details_json)
         return {
             "score": cache.score, "method": cache.method,
@@ -36,7 +56,7 @@ def _obter_ou_calcular(
             "justificativa": detalhes.get("justificativa"),
         }
 
-    outcome = calcular_matching(competencias_aluno, competencias_vaga)
+    outcome = ai_matching.calcular_matching(competencias_aluno, competencias_vaga)
     detalhes_json = json.dumps(
         {"comuns": outcome.comuns, "faltantes": outcome.faltantes, "justificativa": outcome.justificativa},
         ensure_ascii=False,

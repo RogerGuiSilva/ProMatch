@@ -125,6 +125,9 @@ class Application(Base):
 
     job: Mapped["Job"] = relationship()
     student: Mapped["StudentProfile"] = relationship()
+    status_history: Mapped[list["ApplicationStatusHistory"]] = relationship(
+        back_populates="application", cascade="all, delete-orphan"
+    )
 
 
 class ApplicationStatusHistory(Base):
@@ -135,7 +138,7 @@ class ApplicationStatusHistory(Base):
     status: Mapped[str] = mapped_column(String(20))
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    application: Mapped["Application"] = relationship()
+    application: Mapped["Application"] = relationship(back_populates="status_history")
 
 
 class Favorite(Base):

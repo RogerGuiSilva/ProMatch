@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, auth
 from app.database import get_db
-from app.crud_helpers import get_or_create_skill
+from app.crud_helpers import get_or_create_skill, normalizar_competencias
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -42,7 +42,7 @@ def create_job(
     db.add(job)
     db.flush()
 
-    for nome_skill in payload.competencias_requeridas:
+    for nome_skill in normalizar_competencias(payload.competencias_requeridas):
         skill = get_or_create_skill(db, nome_skill)
         db.add(models.JobSkill(job_id=job.id, skill_id=skill.id))
 
@@ -115,7 +115,7 @@ def update_job(
         for vinculo in list(job.required_skills):
             db.delete(vinculo)
         db.flush()
-        for nome_skill in payload.competencias_requeridas:
+        for nome_skill in normalizar_competencias(payload.competencias_requeridas):
             skill = get_or_create_skill(db, nome_skill)
             db.add(models.JobSkill(job_id=job.id, skill_id=skill.id))
 
@@ -134,7 +134,8 @@ def delete_job(
     if not job or job.company_id != user.company_profile.id:
         raise HTTPException(status_code=404, detail="Vaga não encontrada.")
 
-    db.query(models.Application).filter_by(job_id=job_id).delete()
+    for candidatura in db.query(models.Application).filter_by(job_id=job_id).all():
+        db.delete(candidatura)
     db.query(models.MatchCache).filter_by(job_id=job_id).delete()
     db.query(models.Favorite).filter_by(job_id=job_id).delete()
     db.delete(job)

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, auth
 from app.database import get_db
-from app.crud_helpers import get_or_create_skill
+from app.crud_helpers import get_or_create_skill, normalizar_competencias
 
 router = APIRouter(prefix="/students", tags=["students"])
 
@@ -65,19 +65,13 @@ def update_my_profile(
         for vinculo in list(profile.skills):
             db.delete(vinculo)
         db.flush()
-        for nome_skill in payload.competencias:
+        for nome_skill in normalizar_competencias(payload.competencias):
             skill = get_or_create_skill(db, nome_skill)
             db.add(models.StudentSkill(student_id=profile.id, skill_id=skill.id))
 
     db.commit()
     db.refresh(profile)
     return _to_out(profile)
-
-
-@router.get("", response_model=list[schemas.StudentProfileOut])
-def list_students(db: Session = Depends(get_db)):
-    profiles = db.query(models.StudentProfile).all()
-    return [_to_out(p) for p in profiles]
 
 
 @router.get("/skills/all", response_model=list[schemas.SkillOut])

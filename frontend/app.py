@@ -6,6 +6,16 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from utils import (
+    badge_metodo,
+    badge_status,
+    escape_html,
+    subtitulo_html,
+    tags_html,
+    texto_suave_html,
+    timeline_item_html,
+)
+
 API_URL = os.environ.get("PROMATCH_API_URL", "http://localhost:8000")
 
 DISPONIBILIDADE_OPCOES = ["Estágio", "CLT", "Jovem Aprendiz", "PJ"]
@@ -154,24 +164,6 @@ def logout():
     st.session_state.role = None
 
 
-def tags_html(items: list[str], css_class: str) -> str:
-    return "".join(f"<span class='{css_class}'>{item}</span>" for item in items)
-
-
-def badge_metodo(method: str) -> str:
-    classe = "badge-metodo ia" if method == "ia" else "badge-metodo"
-    rotulo = "IA semântica" if method == "ia" else "Fuzzy match"
-    return f"<span class='{classe}'>{rotulo}</span>"
-
-
-def badge_status(status: str) -> str:
-    classe = {
-        "Pendente": "pendente", "Em análise": "em-analise",
-        "Aprovado": "aprovado", "Recusado": "recusado",
-    }.get(status, "pendente")
-    return f"<span class='badge-status {classe}'>{status}</span>"
-
-
 def tempo_relativo(data_iso: str) -> str:
     try:
         data = datetime.fromisoformat(data_iso)
@@ -298,21 +290,24 @@ def tela_login():
                         st.error(r.json().get("detail", "Falha ao cadastrar."))
 
     with aba_esqueci:
-        st.caption("Este projeto não tem envio de e-mail configurado. Pra fins de demonstração, "
-                   "o token de redefinição aparece direto na tela (em produção, iria pro seu e-mail).")
+        st.caption("Este projeto não tem envio de e-mail configurado. Por segurança, o token "
+                   "de redefinição só é exibido na tela quando a API roda com DEMO_MODE=true "
+                   "(apenas para demonstração local).")
 
         with st.form("form_esqueci_senha"):
             email_esqueci = st.text_input("Seu e-mail")
-            if st.form_submit_button("Gerar token de redefinição", use_container_width=True):
+            if st.form_submit_button("Solicitar redefinição", use_container_width=True):
                 if not email_valido(email_esqueci):
                     st.error("Informe um e-mail válido.")
                 else:
-                    with st.spinner("Gerando token..."):
+                    with st.spinner("Solicitando redefinição..."):
                         r = requests.post(f"{API_URL}/auth/esqueci-senha", json={"email": email_esqueci})
                     dados = r.json()
                     st.info(dados["mensagem"])
                     if dados.get("token"):
                         st.code(dados["token"])
+                    else:
+                        st.caption("Nenhum token foi exibido nesta resposta (modo de demonstração desativado ou e-mail não encontrado).")
 
         with st.form("form_redefinir_senha"):
             st.write("Já tem o token? Redefina sua senha aqui:")
@@ -438,11 +433,11 @@ def cartao_vaga_aluno(vaga: dict):
         col1, col2 = st.columns([4, 1])
         with col1:
             st.markdown(f"### {vaga['titulo']}")
-            st.markdown(f"<div class='subtitulo'>{vaga['empresa']}</div>", unsafe_allow_html=True)
+            st.markdown(subtitulo_html(vaga["empresa"]), unsafe_allow_html=True)
             st.write(vaga["descricao"])
             info_tags = [vaga["cidade"], vaga["modalidade"], vaga["tipo_contratacao"]]
             st.markdown(tags_html([t for t in info_tags if t], "tag-info"), unsafe_allow_html=True)
-            st.markdown(f"<span class='texto-suave'>Publicada {tempo_relativo(vaga['created_at'])}</span>",
+            st.markdown(texto_suave_html(f"Publicada {tempo_relativo(vaga['created_at'])}"),
                         unsafe_allow_html=True)
         with col2:
             st.metric("Compatibilidade", f"{vaga['score']:.1f}%")
@@ -450,9 +445,9 @@ def cartao_vaga_aluno(vaga: dict):
 
         st.progress(min(int(vaga["score"]), 100))
         if vaga.get("justificativa"):
-            st.markdown(f"<span class='texto-suave'>{vaga['justificativa']}</span>", unsafe_allow_html=True)
+            st.markdown(texto_suave_html(vaga["justificativa"]), unsafe_allow_html=True)
         if vaga.get("beneficios"):
-            st.markdown(f"<span class='texto-suave'>Benefícios: {vaga['beneficios']}</span>", unsafe_allow_html=True)
+            st.markdown(texto_suave_html(f"Benefícios: {vaga['beneficios']}"), unsafe_allow_html=True)
 
         with st.expander("Ver detalhes de competências"):
             if vaga["competencias_em_comum"]:
@@ -568,10 +563,10 @@ def aba_favoritos():
             col1, col2 = st.columns([4, 1])
             with col1:
                 st.markdown(f"### {f['titulo']}")
-                st.markdown(f"<div class='subtitulo'>{f['empresa']}</div>", unsafe_allow_html=True)
+                st.markdown(subtitulo_html(f["empresa"]), unsafe_allow_html=True)
                 info_tags = [f["cidade"], f["modalidade"]]
                 st.markdown(tags_html([t for t in info_tags if t], "tag-info"), unsafe_allow_html=True)
-                st.markdown(f"<span class='texto-suave'>Favoritada {tempo_relativo(f['criado_em'])}</span>",
+                st.markdown(texto_suave_html(f"Favoritada {tempo_relativo(f['criado_em'])}"),
                             unsafe_allow_html=True)
             with col2:
                 if st.button("Remover", key=f"remover_fav_{f['job_id']}", use_container_width=True):
@@ -602,20 +597,19 @@ def aba_minhas_candidaturas():
             col1, col2 = st.columns([4, 1])
             with col1:
                 st.markdown(f"### {c['titulo_vaga']}")
-                st.markdown(f"<div class='subtitulo'>{c['empresa']}</div>", unsafe_allow_html=True)
+                st.markdown(subtitulo_html(c["empresa"]), unsafe_allow_html=True)
                 info_tags = [c["cidade"], c["modalidade"], c["tipo_contratacao"]]
                 st.markdown(tags_html([t for t in info_tags if t], "tag-info"), unsafe_allow_html=True)
             with col2:
                 st.markdown(badge_status(c["status"]), unsafe_allow_html=True)
-                st.markdown(f"<span class='texto-suave'>Enviada {tempo_relativo(c['criado_em'])}</span>",
+                st.markdown(texto_suave_html(f"Enviada {tempo_relativo(c['criado_em'])}"),
                             unsafe_allow_html=True)
 
             with st.expander("Linha do tempo"):
                 historico = api_get(f"/candidaturas/{c['job_id']}/historico").json()
                 for h in historico:
                     st.markdown(
-                        f"<div class='timeline-item'>{badge_status(h['status'])} "
-                        f"<span class='texto-suave'>{tempo_relativo(h['criado_em'])}</span></div>",
+                        timeline_item_html(h["status"], tempo_relativo(h["criado_em"])),
                         unsafe_allow_html=True,
                     )
 
@@ -760,8 +754,10 @@ def aba_minhas_vagas():
                 st.markdown(tags_html([t for t in info_tags if t], "tag-info"), unsafe_allow_html=True)
                 n_candidatos = candidatos_por_vaga.get(vaga["id"], 0)
                 st.markdown(
-                    f"<span class='texto-suave'>Publicada {tempo_relativo(vaga['created_at'])} · "
-                    f"{n_candidatos} candidato{'s' if n_candidatos != 1 else ''}</span>",
+                    texto_suave_html(
+                        f"Publicada {tempo_relativo(vaga['created_at'])} · "
+                        f"{n_candidatos} candidato{'s' if n_candidatos != 1 else ''}"
+                    ),
                     unsafe_allow_html=True,
                 )
             with col2:
@@ -852,7 +848,7 @@ def aba_ranking():
             col1, col2, col3 = st.columns([3, 1, 1])
             with col1:
                 st.markdown(f"### {indice_base + i + 1}º - {cand['nome']}")
-                st.markdown(f"<div class='subtitulo'>Curso: {cand['curso_senai']}</div>", unsafe_allow_html=True)
+                st.markdown(subtitulo_html(f"Curso: {cand['curso_senai']}"), unsafe_allow_html=True)
                 if cand["student_id"] in candidatos_aplicados:
                     st.markdown(badge_status(candidatos_aplicados[cand["student_id"]]), unsafe_allow_html=True)
             with col2:
@@ -862,7 +858,7 @@ def aba_ranking():
 
             st.progress(min(int(cand["score"]), 100))
             if cand.get("justificativa"):
-                st.markdown(f"<span class='texto-suave'>{cand['justificativa']}</span>", unsafe_allow_html=True)
+                st.markdown(texto_suave_html(cand["justificativa"]), unsafe_allow_html=True)
 
             with st.expander("Ver detalhes de competências"):
                 if cand["competencias_em_comum"]:
@@ -918,13 +914,13 @@ def aba_candidatos():
             col1, col2 = st.columns([3, 1])
             with col1:
                 st.markdown(f"### {c['nome_aluno']}")
-                st.markdown(f"<div class='subtitulo'>Curso: {c['curso_aluno']}</div>", unsafe_allow_html=True)
+                st.markdown(subtitulo_html(f"Curso: {c['curso_aluno']}"), unsafe_allow_html=True)
                 st.write(f"Candidatou-se para **{c['titulo_vaga']}**")
-                st.markdown(f"<span class='texto-suave'>Enviada {tempo_relativo(c['criado_em'])}</span>",
+                st.markdown(texto_suave_html(f"Enviada {tempo_relativo(c['criado_em'])}"),
                             unsafe_allow_html=True)
                 if c["status"] == "Aprovado":
                     st.markdown(
-                        f"<span class='texto-suave'>Contato: {c['email']} · {c['telefone']}</span>",
+                        texto_suave_html(f"Contato: {c.get('email') or ''} · {c.get('telefone') or ''}"),
                         unsafe_allow_html=True,
                     )
             with col2:

@@ -1,7 +1,25 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.constants import (
+    DISPONIBILIDADE_OPCOES,
+    MODALIDADE_OPCOES,
+    MODALIDADE_PREFERENCIA_OPCOES,
+    STATUS_CANDIDATURA_OPCOES,
+)
 from app.models import RoleEnum
+
+
+def _validar_opcao(valor: str, opcoes: list[str], campo: str) -> str:
+    if valor not in opcoes:
+        raise ValueError(f"{campo} inválido: '{valor}'. Use um de: {opcoes}")
+    return valor
+
+
+def _validar_lista_opcoes(valores: list[str], opcoes: list[str], campo: str) -> list[str]:
+    for valor in valores:
+        _validar_opcao(valor, opcoes, campo)
+    return valores
 
 
 
@@ -57,6 +75,20 @@ class StudentProfileUpdate(BaseModel):
     modalidade_preferida: list[str] | None = None
     competencias: list[str] | None = None
 
+    @field_validator("disponibilidade")
+    @classmethod
+    def _validar_disponibilidade(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return v
+        return _validar_lista_opcoes(v, DISPONIBILIDADE_OPCOES, "disponibilidade")
+
+    @field_validator("modalidade_preferida")
+    @classmethod
+    def _validar_modalidade_preferida(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return v
+        return _validar_lista_opcoes(v, MODALIDADE_PREFERENCIA_OPCOES, "modalidade_preferida")
+
 
 class StudentProfileOut(BaseModel):
     id: int
@@ -89,6 +121,16 @@ class JobCreate(BaseModel):
     beneficios: str = ""
     competencias_requeridas: list[str]
 
+    @field_validator("modalidade")
+    @classmethod
+    def _validar_modalidade(cls, v: str) -> str:
+        return _validar_opcao(v, MODALIDADE_OPCOES, "modalidade")
+
+    @field_validator("tipo_contratacao")
+    @classmethod
+    def _validar_tipo_contratacao(cls, v: str) -> str:
+        return _validar_opcao(v, DISPONIBILIDADE_OPCOES, "tipo_contratacao")
+
 
 class JobUpdate(BaseModel):
     titulo: str | None = None
@@ -99,6 +141,20 @@ class JobUpdate(BaseModel):
     beneficios: str | None = None
     ativa: bool | None = None
     competencias_requeridas: list[str] | None = None
+
+    @field_validator("modalidade")
+    @classmethod
+    def _validar_modalidade(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        return _validar_opcao(v, MODALIDADE_OPCOES, "modalidade")
+
+    @field_validator("tipo_contratacao")
+    @classmethod
+    def _validar_tipo_contratacao(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        return _validar_opcao(v, DISPONIBILIDADE_OPCOES, "tipo_contratacao")
 
 
 class JobOut(BaseModel):
@@ -147,8 +203,29 @@ class ApplicationOut(BaseModel):
         from_attributes = True
 
 
+class ApplicationCompanyOut(BaseModel):
+    job_id: int
+    student_id: int
+    titulo_vaga: str
+    empresa: str
+    cidade: str
+    modalidade: str
+    tipo_contratacao: str
+    nome_aluno: str
+    curso_aluno: str
+    email: str | None = None
+    telefone: str | None = None
+    status: str
+    criado_em: datetime
+
+
 class ApplicationStatusUpdate(BaseModel):
     status: str
+
+    @field_validator("status")
+    @classmethod
+    def _validar_status(cls, v: str) -> str:
+        return _validar_opcao(v, STATUS_CANDIDATURA_OPCOES, "status")
 
 
 class ApplicationStatusHistoryOut(BaseModel):

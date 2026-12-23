@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timedelta
 
@@ -6,7 +7,10 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app import models, schemas, auth
+from app.config import settings
 from app.database import get_db
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -61,7 +65,12 @@ def esqueci_senha(payload: schemas.ForgotPasswordRequest, db: Session = Depends(
     )
     db.add(reset)
     db.commit()
-    return schemas.ForgotPasswordResponse(mensagem=mensagem_generica, token=token)
+    if settings.demo_mode:
+        logger.warning(
+            "DEMO_MODE está ativo: retornando token de redefinição de senha na resposta da API."
+        )
+        return schemas.ForgotPasswordResponse(mensagem=mensagem_generica, token=token)
+    return schemas.ForgotPasswordResponse(mensagem=mensagem_generica, token=None)
 
 
 @router.post("/redefinir-senha")

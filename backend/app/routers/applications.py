@@ -21,6 +21,21 @@ def _to_out(candidatura: models.Application) -> schemas.ApplicationOut:
     )
 
 
+def _to_company_out(candidatura: models.Application) -> schemas.ApplicationCompanyOut:
+    job = candidatura.job
+    aluno = candidatura.student
+    aprovado = candidatura.status == "Aprovado"
+    return schemas.ApplicationCompanyOut(
+        job_id=job.id, student_id=aluno.id,
+        titulo_vaga=job.titulo, empresa=job.company.nome_empresa,
+        cidade=job.cidade, modalidade=job.modalidade, tipo_contratacao=job.tipo_contratacao,
+        nome_aluno=aluno.nome, curso_aluno=aluno.curso_senai,
+        email=aluno.user.email if aprovado else None,
+        telefone=aluno.telefone if aprovado else None,
+        status=candidatura.status, criado_em=candidatura.criado_em,
+    )
+
+
 @router.post("/{job_id}", response_model=schemas.ApplicationOut, status_code=201)
 def candidatar(
     job_id: int,
@@ -78,7 +93,7 @@ def minhas_candidaturas(
     return [_to_out(c) for c in candidaturas]
 
 
-@router.get("/vaga/{job_id}", response_model=list[schemas.ApplicationOut])
+@router.get("/vaga/{job_id}", response_model=list[schemas.ApplicationCompanyOut])
 def candidatos_da_vaga(
     job_id: int,
     user: models.User = Depends(auth.require_role(models.RoleEnum.company)),
@@ -90,10 +105,10 @@ def candidatos_da_vaga(
 
     candidaturas = db.query(models.Application).filter_by(job_id=job_id).all()
     candidaturas.sort(key=lambda c: c.criado_em, reverse=True)
-    return [_to_out(c) for c in candidaturas]
+    return [_to_company_out(c) for c in candidaturas]
 
 
-@router.get("/empresa", response_model=list[schemas.ApplicationOut])
+@router.get("/empresa", response_model=list[schemas.ApplicationCompanyOut])
 def candidaturas_recebidas(
     user: models.User = Depends(auth.require_role(models.RoleEnum.company)),
     db: Session = Depends(get_db),
@@ -107,10 +122,10 @@ def candidaturas_recebidas(
         .all()
     )
     candidaturas.sort(key=lambda c: c.criado_em, reverse=True)
-    return [_to_out(c) for c in candidaturas]
+    return [_to_company_out(c) for c in candidaturas]
 
 
-@router.put("/{job_id}/{student_id}/status", response_model=schemas.ApplicationOut)
+@router.put("/{job_id}/{student_id}/status", response_model=schemas.ApplicationCompanyOut)
 def atualizar_status(
     job_id: int,
     student_id: int,
@@ -133,7 +148,7 @@ def atualizar_status(
     db.add(models.ApplicationStatusHistory(application_id=candidatura.id, status=payload.status))
     db.commit()
     db.refresh(candidatura)
-    return _to_out(candidatura)
+    return _to_company_out(candidatura)
 
 
 @router.get("/{job_id}/historico", response_model=list[schemas.ApplicationStatusHistoryOut])

@@ -114,7 +114,23 @@ Abre em `http://localhost:8501`.
 
 No `backend/.env`, defina `ANTHROPIC_API_KEY`. Sem ela, o sistema funciona no modo fuzzy.
 
-**4. Dados de demonstração (opcional)**
+**4. Redefinição de senha em demonstração local (opcional)**
+
+Por padrão, `DEMO_MODE=false`: a rota `/auth/esqueci-senha` retorna apenas a mensagem genérica, sem expor o token de redefinição. Para demonstrar a redefinição de senha localmente (sem envio de e-mail), defina `DEMO_MODE=true` no `backend/.env` — nunca use isso em um ambiente real.
+
+**5. Testes automatizados**
+
+As dependências de teste ficam separadas em `backend/requirements-dev.txt`. Os testes usam SQLite temporário e mocks da API da Anthropic (a chamada real com chave de produção ainda não foi validada; o modelo configurado em `config.py` é `claude-sonnet-4-6`):
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+Os testes cobrem também a remoção de `GET /students`, o fluxo de `DEMO_MODE` em `/auth/esqueci-senha`, o fallback/validação do matching e a restrição de contato do aluno para a empresa (exposto apenas quando o status é `"Aprovado"`).
+
+**6. Dados de demonstração (opcional)**
 
 Com o backend já executado uma vez:
 

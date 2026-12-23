@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .env
 *.db
+*.bak*
 .venv/
 venv/
 .streamlit/
