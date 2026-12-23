@@ -18,6 +18,28 @@ def test_anthropic_instancia_sem_erro():
 
     client = Anthropic(api_key="x")
     assert client is not None
+    client.close()
+
+
+def test_sem_chave_nao_inicializa_cliente(monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", None)
+    with patch("anthropic.Anthropic") as cliente:
+        resultado = ai_matching.calcular_matching(["Python"], ["Python", "SQL"])
+    cliente.assert_not_called()
+    assert resultado.method == "fuzzy"
+    assert resultado.score == 50.0
+
+
+def test_erro_sdk_nao_expoe_credenciais(monkeypatch, caplog):
+    chave = "chave-ficticia-privada"
+    monkeypatch.setattr(settings, "anthropic_api_key", chave)
+    with patch("anthropic.Anthropic") as cliente:
+        cliente.return_value.messages.create.side_effect = TimeoutError(f"x-api-key: {chave}")
+        resultado = ai_matching.calcular_matching(["Python"], ["Python"])
+        cliente.return_value.close.assert_called_once_with()
+    assert resultado.method == "fuzzy"
+    assert "TimeoutError" in caplog.text
+    assert chave not in caplog.text
 
 
 def test_match_ia_mockado_prompt_e_timeout(monkeypatch):

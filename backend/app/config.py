@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -7,7 +9,7 @@ class Settings(BaseSettings):
 
     # Sem valor padrão de propósito: a API não sobe sem uma chave definida no .env.
     secret_key: str
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = 60 * 24
 
     anthropic_api_key: str | None = None

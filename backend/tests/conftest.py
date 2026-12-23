@@ -1,4 +1,5 @@
 import os
+import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -12,9 +13,12 @@ if str(BACKEND_DIR) not in sys.path:
 _tmp_dir = tempfile.TemporaryDirectory(prefix="promatch_test_", ignore_cleanup_errors=True)
 _db_path = Path(_tmp_dir.name) / "test_promatch.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_path.as_posix()}"
-os.environ["SECRET_KEY"] = "test-secret-key-with-more-than-32-chars-0123456789"
+os.environ["SECRET_KEY"] = secrets.token_hex(32)
+os.environ["ENVIRONMENT"] = "testing"
+os.environ["ALGORITHM"] = "HS256"
 os.environ["DEMO_MODE"] = "false"
-os.environ.pop("ANTHROPIC_API_KEY", None)
+# Uma variável ausente permitiria ao Settings carregar a chave real do .env.
+os.environ["ANTHROPIC_API_KEY"] = ""
 
 import atexit
 import pytest

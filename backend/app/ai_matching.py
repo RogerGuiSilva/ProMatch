@@ -89,8 +89,6 @@ def _match_fuzzy(competencias_aluno: list[str], competencias_vaga: list[str]) ->
 def _match_ia(competencias_aluno: list[str], competencias_vaga: list[str]) -> MatchOutcome:
     from anthropic import Anthropic
 
-    client = Anthropic(api_key=settings.anthropic_api_key, timeout=15.0)
-
     prompt = f"""Você é um motor de matching de competências profissionais.
 
 Compare as competências do candidato com as competências exigidas pela vaga, aceitando equivalências semânticas, sinônimos e variações de escrita (por exemplo, "Excel avançado" cobre "Domínio de planilhas eletrônicas").
@@ -113,11 +111,15 @@ Responda somente com um objeto JSON válido (sem texto adicional), mantendo exat
   "justificativa": "<1 frase curta explicando o principal motivo do score>"
 }}"""
 
-    response = client.messages.create(
-        model=settings.anthropic_model,
-        max_tokens=500,
-        messages=[{"role": "user", "content": prompt}],
-    )
+    client = Anthropic(api_key=settings.anthropic_api_key, timeout=15.0)
+    try:
+        response = client.messages.create(
+            model=settings.anthropic_model,
+            max_tokens=500,
+            messages=[{"role": "user", "content": prompt}],
+        )
+    finally:
+        client.close()
     texto = "".join(block.text for block in response.content if block.type == "text")
     texto = texto.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     dados = json.loads(texto)
@@ -176,6 +178,12 @@ def calcular_matching(
     if settings.anthropic_api_key:
         try:
             return _match_ia(competencias_aluno, competencias_vaga)
-        except Exception:
-            logger.exception("Falha ao calcular matching com IA; usando fallback fuzzy.")
+        except Exception as exc:
+            # O SDK pode incluir headers e corpo na mensagem. Preserve a pilha,
+            # mas não encaminhe a exceção original nem sua cadeia aos logs.
+            erro = RuntimeError(f"Falha na integração: {type(exc).__name__}")
+            logger.error(
+                "Falha ao calcular matching com IA; usando fallback fuzzy.",
+                exc_info=(RuntimeError, erro, exc.__traceback__),
+            )
     return _match_fuzzy(competencias_aluno, competencias_vaga)

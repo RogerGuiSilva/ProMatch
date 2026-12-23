@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.constants import (
     DISPONIBILIDADE_OPCOES,
@@ -60,8 +60,7 @@ class SkillOut(BaseModel):
     id: int
     nome: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 
@@ -102,8 +101,7 @@ class StudentProfileOut(BaseModel):
     modalidade_preferida: list[str]
     competencias: list[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 
@@ -170,8 +168,7 @@ class JobOut(BaseModel):
     competencias_requeridas: list[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CompanyProfileOut(BaseModel):
@@ -179,8 +176,7 @@ class CompanyProfileOut(BaseModel):
     email: str
     descricao: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 
@@ -199,8 +195,7 @@ class ApplicationOut(BaseModel):
     status: str
     criado_em: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ApplicationCompanyOut(BaseModel):
@@ -232,8 +227,7 @@ class ApplicationStatusHistoryOut(BaseModel):
     status: str
     criado_em: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 
@@ -245,8 +239,7 @@ class FavoriteOut(BaseModel):
     modalidade: str
     criado_em: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 
