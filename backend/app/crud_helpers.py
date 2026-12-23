@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
+from app.database import tipo_integridade
 
 
 def normalizar_competencias(competencias: list[str]) -> list[str]:
@@ -38,7 +39,10 @@ def get_or_create_skill(db: Session, nome: str) -> models.Skill:
             db.add(skill)
             db.flush()
         return skill
-    except IntegrityError:
+    except IntegrityError as exc:
+        # begin_nested também pode falhar no flush de alterações anteriores.
+        if not db.is_active or tipo_integridade(exc) not in {"unique", "unknown"}:
+            raise
         skill = (
             db.query(models.Skill)
             .filter(func.lower(func.trim(models.Skill.nome)) == chave)

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas, auth
-from app.database import get_db
+from app.database import flush_unico, get_db
 from app.constants import STATUS_CANDIDATURA_OPCOES
 
 router = APIRouter(prefix="/candidaturas", tags=["candidaturas"])
@@ -47,17 +47,9 @@ def candidatar(
         raise HTTPException(status_code=404, detail="Vaga não encontrada ou inativa.")
 
     aluno = user.student_profile
-    ja_existe = (
-        db.query(models.Application)
-        .filter_by(job_id=job_id, student_id=aluno.id)
-        .first()
-    )
-    if ja_existe:
-        raise HTTPException(status_code=400, detail="Você já se candidatou a esta vaga.")
-
     candidatura = models.Application(job_id=job_id, student_id=aluno.id)
     db.add(candidatura)
-    db.flush()
+    flush_unico(db, "Você já se candidatou a esta vaga.")
     db.add(models.ApplicationStatusHistory(application_id=candidatura.id, status="Pendente"))
     db.commit()
     db.refresh(candidatura)
@@ -88,7 +80,15 @@ def minhas_candidaturas(
     db: Session = Depends(get_db),
 ):
     aluno = user.student_profile
-    candidaturas = db.query(models.Application).filter_by(student_id=aluno.id).all()
+    candidaturas = (
+        db.query(models.Application)
+        .options(
+            joinedload(models.Application.job).joinedload(models.Job.company),
+            joinedload(models.Application.student).joinedload(models.StudentProfile.user),
+        )
+        .filter_by(student_id=aluno.id)
+        .all()
+    )
     candidaturas.sort(key=lambda c: c.criado_em, reverse=True)
     return [_to_out(c) for c in candidaturas]
 
@@ -103,7 +103,15 @@ def candidatos_da_vaga(
     if not job or job.company_id != user.company_profile.id:
         raise HTTPException(status_code=404, detail="Vaga não encontrada.")
 
-    candidaturas = db.query(models.Application).filter_by(job_id=job_id).all()
+    candidaturas = (
+        db.query(models.Application)
+        .options(
+            joinedload(models.Application.job).joinedload(models.Job.company),
+            joinedload(models.Application.student).joinedload(models.StudentProfile.user),
+        )
+        .filter_by(job_id=job_id)
+        .all()
+    )
     candidaturas.sort(key=lambda c: c.criado_em, reverse=True)
     return [_to_company_out(c) for c in candidaturas]
 
@@ -118,6 +126,10 @@ def candidaturas_recebidas(
         return []
     candidaturas = (
         db.query(models.Application)
+        .options(
+            joinedload(models.Application.job).joinedload(models.Job.company),
+            joinedload(models.Application.student).joinedload(models.StudentProfile.user),
+        )
         .filter(models.Application.job_id.in_(ids_vagas))
         .all()
     )
