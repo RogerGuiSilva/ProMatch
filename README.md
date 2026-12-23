@@ -18,12 +18,14 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 
 ![Documentação da API](docs/img/swagger.png)
 
+*Nota: as imagens em `docs/img/*.png` são capturas de demonstração e podem não refletir pequenos ajustes de texto posteriores.*
+
 ## Stack
 
 | Camada | Tecnologias |
 |---|---|
 | API | Python, FastAPI, SQLAlchemy 2, Pydantic v2 |
-| Banco | SQLite (padrão) ou PostgreSQL, só trocando `DATABASE_URL` |
+| Banco | SQLite (padrão) ou PostgreSQL (trocando `DATABASE_URL` e instalando o driver correspondente, ex.: `psycopg` ou `psycopg2-binary`) |
 | Autenticação | JWT (python-jose), senhas com bcrypt, redefinição de senha por token |
 | Matching padrão | rapidfuzz (local, rápido, gratuito e sem chave de API) |
 | IA (opcional) | Anthropic API (Claude) para matching semântico via `ANTHROPIC_API_KEY` |
@@ -32,9 +34,10 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 ## Decisões de projeto
 
 - **Motor padrão local + IA opcional.** O sistema funciona normalmente sem serviços externos usando `rapidfuzz` (determinístico, rápido e gratuito). Se `ANTHROPIC_API_KEY` estiver configurada, ativa o matching semântico com Claude; se a chamada falhar (rede, cota), cai automaticamente para o modo fuzzy.
-- **Cache por par (vaga, aluno).** O score só é recalculado quando as competências mudam ou quando a empresa pede "Recalcular com IA", evitando chamadas repetidas e custo desnecessário.
+- **Cache por par (vaga, aluno).** O score é recalculado quando as competências mudam, quando mudam o modo efetivo (`fuzzy` ↔ `ia`), `ANTHROPIC_MODEL` ou `PROMPT_VERSION`, uma vez por requisição quando a IA está configurada e o cache atual é `fuzzy`, quando a empresa pede **"Recalcular com IA"** ou quando o aluno clica em **"Recalcular compatibilidade"**.
 - **Normalização de competências no modo fuzzy.** "C", "Linguagem C" e "C programming language" contam como a mesma coisa: palavras genéricas ("linguagem", "avançado", "curso") são removidas e o núcleo da competência é comparado.
 - **Dois perfis com regras próprias.** Empresa publica e gerencia vagas e candidatos; aluno busca, favorita e acompanha candidaturas. O contato do aluno só aparece para a empresa quando a candidatura é marcada como "Aprovado".
+- **Segurança e robustez.** Rota pública `GET /students` removida (retorna `404`), `DEMO_MODE=false` por padrão em `/auth/esqueci-senha`, escape de HTML em `frontend/utils.py`, validação de enums contra `constants.py`, cascade de `ApplicationStatusHistory`, timeout de `15s` com proteção contra injeção de prompt na chamada opcional à Anthropic e validação estrita do JSON retornado.
 
 ## Como o matching funciona
 
@@ -66,17 +69,28 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 ```
 .
 ├── backend/              FastAPI + SQLAlchemy
+│   ├── .env.example        exemplo de variáveis de ambiente
+│   ├── requirements.txt    dependências da API
+│   ├── requirements-dev.txt dependências de teste
+│   ├── seed_vagas_tech.py  popula vagas de demonstração
 │   ├── app/
-│   │   ├── main.py           ponto de entrada
-│   │   ├── models.py         tabelas
-│   │   ├── schemas.py        validação (Pydantic)
-│   │   ├── auth.py           bcrypt + JWT
-│   │   ├── ai_matching.py    matching com Claude + fallback fuzzy
-│   │   └── routers/          auth, students, companies, jobs, matching,
-│   │                         candidaturas, favoritos, dashboard
-│   └── seed_vagas_tech.py    popula vagas de demonstração
+│   │   ├── main.py         ponto de entrada
+│   │   ├── config.py       configurações e validação de SECRET_KEY
+│   │   ├── constants.py    opções válidas de status e enums
+│   │   ├── crud_helpers.py normalização e criação segura de competências
+│   │   ├── database.py     engine SQLAlchemy e sessão
+│   │   ├── models.py       tabelas e cascades
+│   │   ├── schemas.py      validação (Pydantic)
+│   │   ├── auth.py         bcrypt + JWT
+│   │   ├── ai_matching.py  matching fuzzy (padrão) + Claude opcional
+│   │   └── routers/        auth_router.py, students.py, companies.py,
+│   │                       jobs.py, matching_router.py, applications.py,
+│   │                       favoritos.py, dashboards.py
+│   └── tests/              suíte pytest (29 testes em 4 arquivos)
 └── frontend/             Streamlit
-    └── app.py
+    ├── requirements.txt    dependências da interface
+    ├── utils.py            helpers com escape de HTML
+    └── app.py              interface web
 ```
 
 ## Como rodar localmente
@@ -85,13 +99,26 @@ Use ambientes virtuais separados para backend e frontend, porque as dependência
 
 **1. Backend**
 
+Linux/macOS:
+
 ```bash
 cd backend
-python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-python -c "import secrets; print(secrets.token_hex(32))"   # copie o resultado
-# cole o valor em SECRET_KEY no arquivo .env (obrigatório)
+python -c "import secrets; print(secrets.token_hex(32))"   # copie para SECRET_KEY no .env
+uvicorn app.main:app --reload
+```
+
+Windows (PowerShell):
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"   # copie para SECRET_KEY no .env
 uvicorn app.main:app --reload
 ```
 
@@ -101,6 +128,8 @@ A API sobe em `http://localhost:8000` (Swagger em `/docs`).
 
 **2. Frontend** (em outro terminal)
 
+Linux/macOS:
+
 ```bash
 cd frontend
 python3 -m venv .venv && source .venv/bin/activate
@@ -108,19 +137,44 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+Windows (PowerShell):
+
+```powershell
+cd frontend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py
+```
+
 Abre em `http://localhost:8501`.
 
-**3. Matching por IA (opcional)**
+**3. Variáveis de ambiente**
+
+No backend (`backend/.env`) e no frontend:
+
+| Variável | Escopo | Padrão | Descrição |
+|---|---|---|---|
+| `DATABASE_URL` | Backend | `sqlite:///./promatch.db` | URL do banco de dados (para PostgreSQL, instale também `psycopg` ou `psycopg2-binary`) |
+| `SECRET_KEY` | Backend | *(obrigatória)* | Chave JWT com no mínimo 32 caracteres |
+| `DEMO_MODE` | Backend | `false` | Se `true`, `/auth/esqueci-senha` retorna o token na resposta (use só localmente, nunca em ambiente real) |
+| `ANTHROPIC_API_KEY` | Backend | *(opcional / `None`)* | Ativa o matching semântico com Claude; sem ela, roda no modo `rapidfuzz` |
+| `ANTHROPIC_MODEL` | Backend | `claude-sonnet-4-6` | Modelo usado na chamada opcional à API da Anthropic |
+| `ALGORITHM` | Backend | `HS256` | Algoritmo de assinatura dos tokens JWT |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Backend | `1440` | Tempo de expiração do token JWT em minutos (24h) |
+| `PROMATCH_API_URL` | Frontend | `http://localhost:8000` | URL base da API consumida pelo Streamlit |
+
+**4. Matching por IA (opcional)**
 
 Por padrão, o matching já funciona normalmente no modo fuzzy (`rapidfuzz`), sem chave de API nem serviços externos. Se quiser ativar o matching semântico com Claude, defina `ANTHROPIC_API_KEY` no `backend/.env` (a chamada real com chave de API não foi testada nesta versão; o modelo configurado em `config.py` é `claude-sonnet-4-6`).
 
-**4. Redefinição de senha em demonstração local (opcional)**
+**5. Redefinição de senha em demonstração local (opcional)**
 
 Por padrão, `DEMO_MODE=false`: a rota `/auth/esqueci-senha` retorna apenas a mensagem genérica, sem expor o token de redefinição. Para demonstrar a redefinição de senha localmente (sem envio de e-mail), defina `DEMO_MODE=true` no `backend/.env` — nunca use isso em um ambiente real.
 
-**5. Testes automatizados**
+**6. Testes automatizados**
 
-As dependências de teste ficam separadas em `backend/requirements-dev.txt`. Os testes usam SQLite temporário e mocks da API da Anthropic (a chamada real com chave de produção ainda não foi validada; o modelo configurado em `config.py` é `claude-sonnet-4-6`):
+As dependências de teste ficam separadas em `backend/requirements-dev.txt`. A suíte atual tem **29 testes em 4 arquivos** (`backend/tests/`), usando SQLite temporário e mocks da API da Anthropic (a chamada real com chave de produção ainda não foi validada; o modelo configurado em `config.py` é `claude-sonnet-4-6`):
 
 ```bash
 cd backend
@@ -128,11 +182,11 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-Os testes cobrem também a remoção de `GET /students`, o fluxo de `DEMO_MODE` em `/auth/esqueci-senha`, o fallback/validação do matching e a restrição de contato do aluno para a empresa (exposto apenas quando o status é `"Aprovado"`).
+Os testes cobrem remoção de `GET /students`, `DEMO_MODE` em `/auth/esqueci-senha`, fallback/timeout/validação do matching e prompt da IA, privacidade do contato do aluno (exposto apenas quando o status é `"Aprovado"`), normalização/deduplicação de competências sem curingas `LIKE`, cascade de `ApplicationStatusHistory`, validação de enums (`422`), invalidação de cache (`PROMPT_VERSION`, modo e recálculo de cache `fuzzy`) e escape de HTML em `frontend/utils.py`.
 
-**6. Dados de demonstração (opcional)**
+**7. Dados de demonstração (opcional)**
 
-Com o backend já executado uma vez:
+Com o `backend/.env` configurado (`SECRET_KEY` válida), o script cria as tabelas automaticamente se ainda não existirem:
 
 ```bash
 cd backend
@@ -144,8 +198,8 @@ Cria uma empresa de demonstração e publica 10 vagas de tecnologia. O script é
 ## Próximos passos
 
 - Deploy: backend no Render ou Railway, frontend no Streamlit Community Cloud
-- PostgreSQL em produção
+- PostgreSQL em produção (incluindo o driver correspondente em `backend/requirements.txt`)
 - Autocomplete de competências no frontend
 - Notificação ao aluno quando surgir vaga com alta compatibilidade
 - Restringir o CORS (hoje aberto, adequado só para demonstração)
-- Testes automatizados e CI
+- CI (ex.: GitHub Actions)
