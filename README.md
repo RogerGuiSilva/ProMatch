@@ -1,6 +1,6 @@
 # ProMatch
 
-Plataforma full-stack que conecta as competências de pessoas formadas em programas de qualificação profissional a vagas de emprego, usando **matching semântico com IA** (Claude) e um **fallback determinístico** para que o sistema nunca dependa 100% da IA.
+Plataforma full-stack que conecta as competências de pessoas formadas em programas de qualificação profissional a vagas de emprego. Por padrão, o matching roda localmente com **`rapidfuzz`** (rápido, gratuito e sem chave de API), com integração opcional de **matching semântico via IA** (Claude / Anthropic API).
 
 Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fixos e evoluiu para uma aplicação real: API própria, banco de dados, autenticação e dois perfis de usuário (aluno e empresa).
 
@@ -25,21 +25,21 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 | API | Python, FastAPI, SQLAlchemy 2, Pydantic v2 |
 | Banco | SQLite (padrão) ou PostgreSQL, só trocando `DATABASE_URL` |
 | Autenticação | JWT (python-jose), senhas com bcrypt, redefinição de senha por token |
-| IA | Anthropic API (Claude) para matching semântico |
-| Fallback | rapidfuzz (similaridade textual, sem custo e sem rede) |
+| Matching padrão | rapidfuzz (local, rápido, gratuito e sem chave de API) |
+| IA (opcional) | Anthropic API (Claude) para matching semântico via `ANTHROPIC_API_KEY` |
 | Interface | Streamlit consumindo a API via `requests` |
 
 ## Decisões de projeto
 
-- **IA com fallback.** Se a chave da Anthropic não estiver configurada, ou se a chamada falhar (rede, cota), o matching cai automaticamente para comparação por similaridade. O app nunca quebra por causa da IA.
+- **Motor padrão local + IA opcional.** O sistema funciona normalmente sem serviços externos usando `rapidfuzz` (determinístico, rápido e gratuito). Se `ANTHROPIC_API_KEY` estiver configurada, ativa o matching semântico com Claude; se a chamada falhar (rede, cota), cai automaticamente para o modo fuzzy.
 - **Cache por par (vaga, aluno).** O score só é recalculado quando as competências mudam ou quando a empresa pede "Recalcular com IA", evitando chamadas repetidas e custo desnecessário.
 - **Normalização de competências no modo fuzzy.** "C", "Linguagem C" e "C programming language" contam como a mesma coisa: palavras genéricas ("linguagem", "avançado", "curso") são removidas e o núcleo da competência é comparado.
 - **Dois perfis com regras próprias.** Empresa publica e gerencia vagas e candidatos; aluno busca, favorita e acompanha candidaturas. O contato do aluno só aparece para a empresa quando a candidatura é marcada como "Aprovado".
 
 ## Como o matching funciona
 
-1. Com `ANTHROPIC_API_KEY` configurada, cada comparação aluno x vaga é enviada ao Claude, que entende equivalências (ex.: "Excel Avançado" ≈ "Domínio de planilhas eletrônicas") e devolve um score de 0 a 100, as competências em comum, as que faltam e uma justificativa curta.
-2. Sem a chave, ou se a chamada falhar, o sistema usa similaridade textual com `rapidfuzz`. Esse modo reconhece variações de escrita, mas sinônimos sem palavras em comum só são pegos no modo IA.
+1. **Modo padrão (fuzzy, sem chave):** sem `ANTHROPIC_API_KEY`, o sistema usa similaridade textual com `rapidfuzz` — local, rápido, gratuito e sem depender de serviços externos. Reconhece variações de escrita e termos normalizados.
+2. **Modo IA (opcional):** com `ANTHROPIC_API_KEY` definida no `.env`, cada comparação aluno x vaga é enviada à API da Anthropic (Claude), que entende equivalências semânticas (ex.: "Excel Avançado" ≈ "Domínio de planilhas eletrônicas") e devolve um score de 0 a 100, as competências em comum, as que faltam e uma justificativa curta. Em caso de erro, volta automaticamente para `rapidfuzz`. *(A chamada real à API da Anthropic ainda não foi testada com uma chave nesta versão.)*
 3. Os resultados ficam em cache e alimentam o ranking de candidatos de cada vaga.
 
 ## Funcionalidades
@@ -112,7 +112,7 @@ Abre em `http://localhost:8501`.
 
 **3. Matching por IA (opcional)**
 
-No `backend/.env`, defina `ANTHROPIC_API_KEY`. Sem ela, o sistema funciona no modo fuzzy.
+Por padrão, o matching já funciona normalmente no modo fuzzy (`rapidfuzz`), sem chave de API nem serviços externos. Se quiser ativar o matching semântico com Claude, defina `ANTHROPIC_API_KEY` no `backend/.env` (a chamada real com chave de API não foi testada nesta versão; o modelo configurado em `config.py` é `claude-sonnet-4-6`).
 
 **4. Redefinição de senha em demonstração local (opcional)**
 
