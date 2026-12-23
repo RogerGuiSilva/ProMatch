@@ -1,5 +1,7 @@
 # ProMatch
 
+[![CI](https://github.com/RogerGuiSilva/ProMatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RogerGuiSilva/ProMatch/actions/workflows/ci.yml)
+
 Plataforma full-stack que conecta as competências de pessoas formadas em programas de qualificação profissional a vagas de emprego. Por padrão, o matching roda localmente com **`rapidfuzz`** (rápido, gratuito e sem chave de API), com integração opcional de **matching semântico via IA** (Claude / Anthropic API).
 
 Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fixos e evoluiu para uma aplicação real: API própria, banco de dados, autenticação e dois perfis de usuário (aluno e empresa).
