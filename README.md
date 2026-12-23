@@ -26,7 +26,7 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 |---|---|
 | API | Python, FastAPI, SQLAlchemy 2, Pydantic v2 |
 | Banco | SQLite (padrão) ou PostgreSQL (trocando `DATABASE_URL` e instalando o driver correspondente, ex.: `psycopg` ou `psycopg2-binary`) |
-| Autenticação | JWT (python-jose), senhas com bcrypt, redefinição de senha por token |
+| Autenticação | JWT (PyJWT, HS256), senhas com bcrypt, redefinição de senha por token |
 | Matching padrão | rapidfuzz (local, rápido, gratuito e sem chave de API) |
 | IA (opcional) | Anthropic API (Claude) para matching semântico via `ANTHROPIC_API_KEY` |
 | Interface | Streamlit consumindo a API via `requests` |
@@ -86,7 +86,7 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 │   │   └── routers/        auth_router.py, students.py, companies.py,
 │   │                       jobs.py, matching_router.py, applications.py,
 │   │                       favoritos.py, dashboards.py
-│   └── tests/              suíte pytest (29 testes em 4 arquivos)
+│   └── tests/              suíte pytest
 └── frontend/             Streamlit
     ├── requirements.txt    dependências da interface
     ├── utils.py            helpers com escape de HTML
@@ -95,7 +95,7 @@ Nasceu para o desafio Braskem/Senai como um protótipo em Streamlit com dados fi
 
 ## Como rodar localmente
 
-Use ambientes virtuais separados para backend e frontend, porque as dependências podem conflitar.
+Use **CPython 3.11** (validado com 3.11.9 no Windows) e ambientes virtuais separados para backend e frontend. Confira `python --version` após ativar cada ambiente. Em uma instalação existente, não sobrescreva o arquivo `.env`.
 
 **1. Backend**
 
@@ -104,7 +104,8 @@ Linux/macOS:
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 cp .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"   # copie para SECRET_KEY no .env
 uvicorn app.main:app --reload
@@ -116,7 +117,8 @@ Windows (PowerShell):
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 Copy-Item .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"   # copie para SECRET_KEY no .env
 uvicorn app.main:app --reload
@@ -133,7 +135,8 @@ Linux/macOS:
 ```bash
 cd frontend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 streamlit run app.py
 ```
 
@@ -143,7 +146,8 @@ Windows (PowerShell):
 cd frontend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip check
 streamlit run app.py
 ```
 
@@ -160,7 +164,9 @@ No backend (`backend/.env`) e no frontend:
 | `DEMO_MODE` | Backend | `false` | Se `true`, `/auth/esqueci-senha` retorna o token na resposta (use só localmente, nunca em ambiente real) |
 | `ANTHROPIC_API_KEY` | Backend | *(opcional / `None`)* | Ativa o matching semântico com Claude; sem ela, roda no modo `rapidfuzz` |
 | `ANTHROPIC_MODEL` | Backend | `claude-sonnet-4-6` | Modelo usado na chamada opcional à API da Anthropic |
-| `ALGORITHM` | Backend | `HS256` | Algoritmo de assinatura dos tokens JWT |
+| `ALGORITHM` | Backend | `HS256` | Único algoritmo aceito. Tokens HS256 anteriores com `sub` e `exp` válidos continuam funcionando com a mesma chave. |
+| `ENVIRONMENT` | Backend | `development` | Em `production`, o modo demonstração e a origem universal são bloqueados. |
+| `CORS_ORIGINS` | Backend | `http://localhost:8501,http://127.0.0.1:8501` | Origens do frontend separadas por vírgula |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Backend | `1440` | Tempo de expiração do token JWT em minutos (24h) |
 | `PROMATCH_API_URL` | Frontend | `http://localhost:8000` | URL base da API consumida pelo Streamlit |
 
@@ -174,15 +180,17 @@ Por padrão, `DEMO_MODE=false`: a rota `/auth/esqueci-senha` retorna apenas a me
 
 **6. Testes automatizados**
 
-As dependências de teste ficam separadas em `backend/requirements-dev.txt`. A suíte atual tem **29 testes em 4 arquivos** (`backend/tests/`), usando SQLite temporário e mocks da API da Anthropic (a chamada real com chave de produção ainda não foi validada; o modelo configurado em `config.py` é `claude-sonnet-4-6`):
+Com o ambiente do backend ativado, instale `requirements-dev.txt`. Ele inclui as dependências de execução, o pytest e o transporte HTTPX2 do TestClient. O HTTPX usado pelo SDK Anthropic é um pacote separado. Não é necessário definir `PYTHONPATH`, configurar o banco local ou fornecer uma chave da Anthropic. A suíte usa SQLite temporário, instancia o SDK com chave fictícia e simula as chamadas externas.
 
 ```bash
 cd backend
-pip install -r requirements-dev.txt
-pytest -v
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest -v
+python avaliar_matching.py
 ```
 
-Os testes cobrem remoção de `GET /students`, `DEMO_MODE` em `/auth/esqueci-senha`, fallback/timeout/validação do matching e prompt da IA, privacidade do contato do aluno (exposto apenas quando o status é `"Aprovado"`), normalização/deduplicação de competências sem curingas `LIKE`, cascade de `ApplicationStatusHistory`, validação de enums (`422`), invalidação de cache (`PROMPT_VERSION`, modo e recálculo de cache `fuzzy`) e escape de HTML em `frontend/utils.py`.
+O script de avaliação usa apenas o matching local e requer a `SECRET_KEY` do backend configurada como no passo 1. Os testes cobrem autenticação, privacidade, respostas de erro, transações, integridade referencial, matching, invalidação de cache e escape de HTML. As versões diretas são fixadas; dependências transitivas podem variar. Além de `pip check`, execute os testes: conflitos de assinatura entre bibliotecas podem não aparecer nos metadados.
 
 **7. Dados de demonstração (opcional)**
 
@@ -201,5 +209,4 @@ Cria uma empresa de demonstração e publica 10 vagas de tecnologia. O script é
 - PostgreSQL em produção (incluindo o driver correspondente em `backend/requirements.txt`)
 - Autocomplete de competências no frontend
 - Notificação ao aluno quando surgir vaga com alta compatibilidade
-- Restringir o CORS (hoje aberto, adequado só para demonstração)
 - CI (ex.: GitHub Actions)
